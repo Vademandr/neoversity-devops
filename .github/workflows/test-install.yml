@@ -36,10 +36,10 @@ jobs:
 
               echo "=== VERIFY PACKAGES ==="
 
-              dpkg-query -W -f="${Status}\n" docker-ce \
+              dpkg-query -W -f="\${Status}\n" docker-ce \
                 | grep -qx "install ok installed"
 
-              dpkg-query -W -f="${Status}\n" docker-compose-plugin \
+              dpkg-query -W -f="\${Status}\n" docker-compose-plugin \
                 | grep -qx "install ok installed"
 
               docker --version

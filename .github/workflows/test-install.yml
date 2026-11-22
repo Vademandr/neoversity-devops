@@ -1,0 +1,61 @@
+name: Test DevOps Tools Installation
+
+on:
+  push:
+    branches:
+      - lesson-3
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test-installation:
+    name: Test on Ubuntu 24.04
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check Bash syntax
+        run: |
+          bash -n install_dev_tools.sh
+          echo "Bash syntax OK"
+
+      - name: Test installation in clean Ubuntu
+        run: |
+          docker run --rm \
+            -v "$PWD/install_dev_tools.sh:/tmp/install_dev_tools.sh:ro" \
+            ubuntu:24.04 bash -euo pipefail -c '
+              echo "=== FIRST INSTALLATION ==="
+
+              bash /tmp/install_dev_tools.sh \
+                | tee /tmp/first-run.log
+
+              echo "=== VERIFY PACKAGES ==="
+
+              dpkg-query -W -f="${Status}\n" docker-ce \
+                | grep -qx "install ok installed"
+
+              dpkg-query -W -f="${Status}\n" docker-compose-plugin \
+                | grep -qx "install ok installed"
+
+              docker --version
+              docker compose version
+              python3 --version
+              /root/.dev-tools-venv/bin/python -m django --version
+
+              echo "=== SECOND INSTALLATION ==="
+
+              bash /tmp/install_dev_tools.sh \
+                | tee /tmp/second-run.log
+
+              if grep -q "^\[INSTALL\]" /tmp/second-run.log; then
+                echo "ERROR: Repeated installation detected"
+                exit 1
+              fi
+
+              echo "=== ALL TESTS PASSED ==="
+            '

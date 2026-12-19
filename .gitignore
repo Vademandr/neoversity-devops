@@ -1,0 +1,27 @@
+**/.terraform/
+*.tfstate*
+*.tfplan
+tfplan*
+*.tfvars
+*.tfvars.json
+*.tfbackend
+backend.tf.disabled
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+crash*.log
+.terraformrc
+terraform.rc
+.aws/
+.env
+.env.*
+*.pem
+
+# Local backups and exported plans
+*.bak
+*.backup
+*~
+plan.out
+state.json
+*.tfplan.json

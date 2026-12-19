@@ -1,0 +1,27 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ .Release.Name }}-migrate-{{ .Release.Revision }}
+spec:
+  parallelism: 1
+  completions: 1
+  backoffLimit: 2
+  activeDeadlineSeconds: 300
+  ttlSecondsAfterFinished: 600
+  template:
+    spec:
+      automountServiceAccountToken: false
+      restartPolicy: Never
+      initContainers:
+        - name: wait-db
+          image: postgres:16-alpine
+          envFrom:
+            - configMapRef:
+                name: {{ .Release.Name }}-config
+          command: ["sh", "-ec"]
+          args:
+            - until pg_isready -h "$POSTGRES_HOST" -p "$POSTGRES_PORT" -U "$POSTGRES_USER" -d "$POSTGRES_DB"; do sleep 3; done
+      containers:
+        - name: migrate
+          {{- include "lab.image" . | nindent 10 }}
+          command: ["python", "manage.py", "migrate", "--noinput"]

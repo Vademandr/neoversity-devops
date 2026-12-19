@@ -1,0 +1,18 @@
+image:
+  repository: example.invalid/lesson-7-ecr
+  tag: lab-v1
+existingSecret: django-credentials
+config:
+  POSTGRES_DB: django_db
+  POSTGRES_USER: django_user
+  POSTGRES_HOST: db
+  POSTGRES_PORT: "5432"
+  DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1
+sourceRanges: []
+resources:
+  requests: {cpu: 250m, memory: 256Mi}
+  limits: {cpu: 500m, memory: 512Mi}
+hpa:
+  min: 2
+  max: 6
+  cpu: 70

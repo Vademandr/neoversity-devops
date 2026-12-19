@@ -1,0 +1,24 @@
+{{- if ne (len .Values.sourceRanges) 1 }}
+{{- fail "Specify exactly one authorized client IPv4/32" }}
+{{- end }}
+{{- $octet := "(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])" }}
+{{- if not (regexMatch (printf "^(%s[.]){3}%s/32$" $octet $octet) (first .Values.sourceRanges)) }}
+{{- fail "Client must be a single IPv4/32" }}
+{{- end }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-web
+  annotations:
+    service.beta.kubernetes.io/aws-load-balancer-scheme: internet-facing
+    service.beta.kubernetes.io/aws-load-balancer-nlb-target-type: ip
+    service.beta.kubernetes.io/aws-load-balancer-target-group-attributes: preserve_client_ip.enabled=true
+spec:
+  type: LoadBalancer
+  loadBalancerClass: service.k8s.aws/nlb
+  loadBalancerSourceRanges: {{ .Values.sourceRanges | toJson }}
+  selector:
+    {{- include "lab.web" . | nindent 4 }}
+  ports:
+    - port: 80
+      targetPort: http

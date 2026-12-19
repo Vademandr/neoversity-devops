@@ -1,0 +1,43 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-web
+spec:
+  selector:
+    matchLabels:
+      {{- include "lab.web" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "lab.web" . | nindent 8 }}
+      annotations:
+        config-hash: {{ .Values.config | toJson | sha256sum | quote }}
+    spec:
+      automountServiceAccountToken: false
+      initContainers:
+        - name: wait-schema
+          {{- include "lab.image" . | nindent 10 }}
+          command: ["sh", "-ec", "until python manage.py migrate --check; do sleep 5; done"]
+      containers:
+        - name: django
+          {{- include "lab.image" . | nindent 10 }}
+          ports:
+            - name: http
+              containerPort: 8000
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          livenessProbe:
+            tcpSocket:
+              port: http
+            initialDelaySeconds: 20
+            periodSeconds: 10
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+              httpHeaders:
+                - name: Host
+                  value: localhost
+            timeoutSeconds: 3
+            periodSeconds: 5

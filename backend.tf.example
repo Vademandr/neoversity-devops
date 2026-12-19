@@ -1,0 +1,8 @@
+terraform {
+  backend "s3" {
+    region         = "us-west-2"
+    key            = "lesson-7/terraform.tfstate"
+    encrypt        = true
+    dynamodb_table = "lesson-7-locks"
+  }
+}

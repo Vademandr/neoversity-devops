@@ -1,0 +1,175 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": [
+        "eks:ListClusters",
+        "eks:DescribeClusterVersions",
+        "eks:DescribeAddonVersions"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "us-west-2"
+        }
+      }
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "eks:CreateCluster"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "us-west-2",
+          "aws:RequestTag/Project": "neoversity-lesson-7",
+          "eks:authenticationMode": "API",
+          "eks:kubernetesVersion": "1.36"
+        },
+        "Bool": {
+          "eks:bootstrapClusterCreatorAdminPermissions": "false",
+          "eks:endpointPrivateAccess": "true"
+        }
+      }
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "eks:DescribeCluster",
+        "eks:UpdateClusterConfig",
+        "eks:DeleteCluster",
+        "eks:ListNodegroups",
+        "eks:ListAccessEntries",
+        "eks:ListAddons"
+      ],
+      "Resource": "arn:aws:eks:us-west-2:<ACCOUNT_ID>:cluster/lesson-7"
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "eks:CreateNodegroup",
+        "eks:CreateAddon"
+      ],
+      "Resource": "arn:aws:eks:us-west-2:<ACCOUNT_ID>:cluster/lesson-7",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestTag/Project": "neoversity-lesson-7"
+        }
+      }
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "eks:DescribeNodegroup",
+        "eks:UpdateNodegroupConfig",
+        "eks:UpdateNodegroupVersion",
+        "eks:DeleteNodegroup"
+      ],
+      "Resource": "arn:aws:eks:us-west-2:<ACCOUNT_ID>:nodegroup/lesson-7/lesson-7-workers/*"
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "eks:DescribeAddon",
+        "eks:UpdateAddon",
+        "eks:DeleteAddon"
+      ],
+      "Resource": [
+        "arn:aws:eks:us-west-2:<ACCOUNT_ID>:addon/lesson-7/vpc-cni/*",
+        "arn:aws:eks:us-west-2:<ACCOUNT_ID>:addon/lesson-7/kube-proxy/*",
+        "arn:aws:eks:us-west-2:<ACCOUNT_ID>:addon/lesson-7/coredns/*"
+      ]
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "eks:DescribeUpdate",
+        "eks:ListUpdates"
+      ],
+      "Resource": [
+        "arn:aws:eks:us-west-2:<ACCOUNT_ID>:cluster/lesson-7",
+        "arn:aws:eks:us-west-2:<ACCOUNT_ID>:nodegroup/lesson-7/lesson-7-workers/*",
+        "arn:aws:eks:us-west-2:<ACCOUNT_ID>:addon/lesson-7/vpc-cni/*",
+        "arn:aws:eks:us-west-2:<ACCOUNT_ID>:addon/lesson-7/kube-proxy/*",
+        "arn:aws:eks:us-west-2:<ACCOUNT_ID>:addon/lesson-7/coredns/*"
+      ]
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "eks:CreateAccessEntry"
+      ],
+      "Resource": "arn:aws:eks:us-west-2:<ACCOUNT_ID>:cluster/lesson-7",
+      "Condition": {
+        "StringEquals": {
+          "eks:principalArn": "arn:aws:iam::<ACCOUNT_ID>:role/lesson-7-kube-admin",
+          "eks:accessEntryType": "STANDARD"
+        }
+      }
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "eks:DescribeAccessEntry",
+        "eks:DeleteAccessEntry",
+        "eks:ListAssociatedAccessPolicies"
+      ],
+      "Resource": "arn:aws:eks:us-west-2:<ACCOUNT_ID>:access-entry/lesson-7/role/<ACCOUNT_ID>/lesson-7-kube-admin/*"
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "eks:AssociateAccessPolicy"
+      ],
+      "Resource": "arn:aws:eks:us-west-2:<ACCOUNT_ID>:access-entry/lesson-7/role/<ACCOUNT_ID>/lesson-7-kube-admin/*",
+      "Condition": {
+        "StringEquals": {
+          "eks:policyArn": "arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy",
+          "eks:accessScope": "cluster"
+        }
+      }
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "eks:DisassociateAccessPolicy"
+      ],
+      "Resource": "arn:aws:eks:us-west-2:<ACCOUNT_ID>:access-entry/lesson-7/role/<ACCOUNT_ID>/lesson-7-kube-admin/*",
+      "Condition": {
+        "StringEquals": {
+          "eks:policyArn": "arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy"
+        }
+      }
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "eks:TagResource",
+        "eks:UntagResource"
+      ],
+      "Resource": [
+        "arn:aws:eks:us-west-2:<ACCOUNT_ID>:cluster/lesson-7",
+        "arn:aws:eks:us-west-2:<ACCOUNT_ID>:nodegroup/lesson-7/lesson-7-workers/*",
+        "arn:aws:eks:us-west-2:<ACCOUNT_ID>:addon/lesson-7/vpc-cni/*",
+        "arn:aws:eks:us-west-2:<ACCOUNT_ID>:addon/lesson-7/kube-proxy/*",
+        "arn:aws:eks:us-west-2:<ACCOUNT_ID>:addon/lesson-7/coredns/*",
+        "arn:aws:eks:us-west-2:<ACCOUNT_ID>:access-entry/lesson-7/role/<ACCOUNT_ID>/lesson-7-kube-admin/*"
+      ]
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "eks:ListTagsForResource"
+      ],
+      "Resource": [
+        "arn:aws:eks:us-west-2:<ACCOUNT_ID>:cluster/lesson-7",
+        "arn:aws:eks:us-west-2:<ACCOUNT_ID>:nodegroup/lesson-7/lesson-7-workers/*",
+        "arn:aws:eks:us-west-2:<ACCOUNT_ID>:addon/lesson-7/vpc-cni/*",
+        "arn:aws:eks:us-west-2:<ACCOUNT_ID>:addon/lesson-7/kube-proxy/*",
+        "arn:aws:eks:us-west-2:<ACCOUNT_ID>:addon/lesson-7/coredns/*"
+      ]
+    }
+  ]
+}

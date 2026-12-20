@@ -1,0 +1,7 @@
+server:
+  service:
+    type: ClusterIP
+notifications:
+  enabled: false
+dex:
+  enabled: false

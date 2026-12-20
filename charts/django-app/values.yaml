@@ -1,0 +1,9 @@
+image:
+  repository: ""
+  tag: ""
+allowedHosts: localhost,127.0.0.1
+replicas: 2
+autoscaling:
+  enabled: false
+  maxReplicas: 4
+  targetCPU: 70

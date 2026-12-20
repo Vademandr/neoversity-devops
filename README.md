@@ -1,116 +1,144 @@
-# Урок 8–9. Доставка Django в EKS
+# Terraform-модуль для Amazon RDS та Aurora
 
-Jenkins опитує гілку `lesson-8-9` кожні п’ять хвилин. У тимчасовому Pod агент Kaniko збирає `app/Dockerfile` без Docker socket та публікує образ в ECR. Контейнер Git записує адресу ECR і тег `<12 символів SHA>-<номер збірки>` у `charts/django-app/values.yaml` окремого репозиторію. Argo CD читає його гілку `main` і синхронізує namespace `django`. Django повертає версію з ConfigMap, тому результат можна звірити з Jenkins. Застосунок не зберігає даних і не потребує БД.
+Коренева конфігурація розгортає VPC у `us-west-2` та одну приватну базу даних. За замовчуванням це PostgreSQL на RDS з диском gp3 на 20 ГіБ. Модуль VPC створює три пари підмереж у різних зонах доступності. База використовує лише приватні підмережі. NAT Gateway вимкнено. Модулі EKS, ECR, Jenkins та Argo CD з уроку 8–9 залишено для повторного використання. Поточний запуск їх не створює.
 
-## Підготовка GitHub
+## Приклад підключення
 
-1. Опублікуйте цей проєкт у [neoversity-devops](https://github.com/Vademandr/neoversity-devops) у гілці `lesson-8-9`. Jenkins має отримати доступ на читання.
-2. Створіть порожній публічний репозиторій `Vademandr/neoversity-gitops`. Для першого коміту в `main` скопіюйте каталог `charts/` зі збереженням шляху. Якщо поруч уже є підготовлена локальна копія `neoversity-gitops`, використайте її. Далі змінюйте чарт саме там. Початковий порожній тег відкладає створення Deployment до першої збірки.
-3. Створіть fine-grained GitHub token лише для другого репозиторію з правом Contents read/write. Гілка має дозволяти прямий push. Не додавайте токен у файли. У публічному values.yaml буде видно адресу ECR з номером AWS-акаунта. Образ залишається приватним.
+У кореневому [main.tf](main.tf) модуль уже підключено. Для іншого проєкту з сумісним модулем VPC можна використати такий блок.
 
-## Terraform
+```hcl
+module "rds" {
+  source         = "./modules/rds"
+  name           = "orders"
+  vpc_id         = module.vpc.vpc_id
+  subnet_ids     = module.vpc.private_subnet_ids
+  use_aurora     = true
+  engine         = "postgres"
+  engine_version = null
+  instance_class = "db.r6g.large"
+  multi_az       = false
+}
+```
 
-Потрібні Bash, AWS CLI v2 з налаштованим профілем, Terraform 1.17.3, kubectl, Helm, Git і Python з PyYAML. Працюйте з кореня проєкту в одній сесії. Перевірте обліковий запис та права на IAM, VPC, EKS, EC2, ECR, S3 і DynamoDB. EKS, два вузли, NAT Gateway та EBS платні.
+| use_aurora | engine | Ресурси | Порт |
+|---|---|---|---|
+| false | postgres | Один інстанс PostgreSQL | 5432 |
+| false | mysql | Один інстанс MySQL | 3306 |
+| true | postgres | Кластер aurora-postgresql та writer | 5432 |
+| true | mysql | Кластер aurora-mysql та writer | 3306 |
 
-### 1. Сховище стану
+[shared.tf](modules/rds/shared.tf) створює DB Subnet Group, Security Group та DB Parameter Group. Джерело [aws_rds_engine_version](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/rds_engine_version) визначає сімейство параметрів для вибраної версії. Для Aurora група застосовується до інстансів кластера.
 
-Локальний стан `bootstrap` керує версійованим S3 та блокуванням DynamoDB. Збережіть його захищену резервну копію. Для повторного запуску використовуйте те саме ім’я бакета.
+Для обох рушіїв задано `max_connections = 100`. Зміна цього параметра набирає чинності після перезапуску. PostgreSQL журналює DDL (`log_statement = ddl`) та виділяє 4096 КіБ на операцію сортування або хешування (`work_mem`). Для MySQL увімкнено журнал повільних запитів (`slow_query_log = 1`) з порогом `long_query_time = 2` секунди. Перед робочим навантаженням узгодьте ліміти з обсягом пам’яті.
+
+## Вхідні змінні
+
+Перші три значення передає кореневий `main.tf`. Решту можна перевизначити у локальному `terraform.tfvars`.
+
+| Змінна | Тип і стандартне значення | Призначення |
+|---|---|---|
+| name | string, обов’язкова | Унікальне ім’я з 2–48 символів. Починається з малої латинської літери, дозволено цифри та одинарні внутрішні дефіси. |
+| vpc_id | string, обов’язкова | VPC для групи безпеки. |
+| subnet_ids | list(string), обов’язкова | Приватні підмережі цієї VPC щонайменше у двох зонах. |
+| use_aurora | bool, false | Перемикає [RDS](modules/rds/rds.tf) на [Aurora](modules/rds/aurora.tf). |
+| engine | string, postgres | Допустимі postgres і mysql. Модуль сам вибирає назву рушія Aurora. |
+| engine_version | string, null | Повна версія з каталогу AWS. За відсутності значення використовується поточна стандартна версія регіону. Для повторюваних запусків зафіксуйте її. |
+| instance_class | string, null | За замовчуванням db.t4g.micro для RDS або db.r6g.large для Aurora. |
+| multi_az | bool, false | Для RDS вмикає резервний інстанс. В Aurora після writer створює оплачуваний reader в іншій зоні. |
+| client_security_group_id | string, null | ID наявної групи клієнта в цій VPC. Дозволяє лише TCP на порт БД. Без значення вхід закритий. |
+| backup_retention_period | number, 7 | Тривалість зберігання резервних копій у днях (1–35). Для Free Tier може знадобитися 1. |
+| deletion_protection | bool, false | Блокує видалення БД в AWS. Перед знищенням вимкніть і застосуйте зміну окремо. |
+| final_snapshot_identifier | string, null | Унікальне ім’я фінального знімка. За замовчуванням видалення відбувається без нього. |
+
+Обидва режими використовують шифрування сховища та зберігають автоматичні резервні копії сім днів за замовчуванням. AWS Secrets Manager керує паролем користувача `dbadmin`. Вивід `master_secret_arn` містить ідентифікатор секрету. Не записуйте пароль у Git або tfvars. Для підключення з клієнта у VPC використовуйте `endpoint` (DNS-ім’я для запису), `port` та TLS. Вивід `security_group_id` вказує групу бази. Корінь також повертає `vpc_id` та `nat_gateway_id` (null без NAT).
+
+## Локальна перевірка
+
+Потрібні Terraform 1.17.3, Bash і доступ до провайдера AWS 6.x. Виконуйте команди з кореня каталогу `lesson-db-module`.
+
+```bash
+terraform -chdir=bootstrap init
+terraform init -backend=false
+bash tests/check.sh
+```
+
+Скрипт перевіряє формат, обидві конфігурації та плани з імітацією AWS. Ці тести не створюють ресурсів і не підтверджують доступність конкретного класу у вашому регіоні.
+
+## Запуск в AWS
+
+Потрібен AWS CLI з налаштованим профілем та правами на керування мережею, RDS, Secrets Manager, S3 і DynamoDB. Перевірте обліковий запис. Інстанси, сховище, секрети та знімки можуть спричинити витрати.
+
+### 1. Створіть окреме сховище стану
+
+Єдина вхідна змінна `bootstrap` — `state_bucket_name` (обов’язковий рядок). Використовуйте унікальне ім’я зі сталим суфіксом і збережіть локальний стан bootstrap у захищеному місці. Наступні команди виконуйте в одній сесії Bash.
 
 ```bash
 umask 077
 export AWS_REGION=us-west-2
 aws sts get-caller-identity
 mkdir -p .local
-export TF_VAR_state_bucket_name=neoversity-lesson-8-9-$(aws sts get-caller-identity --query Account --output text)
+export TF_VAR_state_bucket_name=neoversity-lesson-db-module-$(aws sts get-caller-identity --query Account --output text)
 terraform -chdir=bootstrap init
 terraform -chdir=bootstrap apply
 cat >.local/state.tfbackend <<CONFIG
 bucket = "$TF_VAR_state_bucket_name"
+key = "lesson-db-module/terraform.tfstate"
 region = "us-west-2"
 encrypt = true
-dynamodb_table = "lesson-8-9-locks"
+dynamodb_table = "lesson-db-module-locks"
 CONFIG
+terraform init -reconfigure -backend-config=.local/state.tfbackend
 ```
 
-### 2. Мережа, ECR та EKS
+### 2. Виберіть режим і перевірте план
 
-Укажіть постійний ARN користувача або ролі, під якою працює AWS CLI. Для сесії STS використовуйте ARN відповідної IAM-ролі. Введіть зовнішню IPv4-адресу свого підключення без маски. Приватні вузли виходять через NAT, публічний API доступний лише з указаного /32.
+Для стандартного PostgreSQL залиште налаштування без змін. Для Aurora MySQL створіть `terraform.tfvars` з таким вмістом.
+
+```hcl
+use_aurora     = true
+engine         = "mysql"
+instance_class = "db.r6g.large"
+multi_az       = false
+```
+
+Перевірте сумісність версії та класу. Для інших режимів підставте відповідний рушій із таблиці (`postgres`, `mysql`, `aurora-postgresql` або `aurora-mysql`) і клас інстансу.
 
 ```bash
-read -rp 'IAM ARN: ' TF_VAR_cluster_admin_arn
-export TF_VAR_cluster_admin_arn
-read -rp 'IPv4: ' ip
-export TF_VAR_public_api_cidrs="[\"$ip/32\"]"
-terraform init -backend-config=.local/state.tfbackend -backend-config=key=infra/terraform.tfstate
-terraform plan -out=infra.tfplan
-terraform apply infra.tfplan
-export KUBECONFIG="$PWD/.local/kubeconfig"
-aws eks update-kubeconfig --name lesson-8-9 --alias lesson-8-9 --kubeconfig "$KUBECONFIG"
-kubectl get nodes
-kubectl -n kube-system get pods
+aws rds describe-orderable-db-instance-options \
+  --engine aurora-mysql --db-instance-class db.r6g.large \
+  --query 'OrderableDBInstanceOptions[].EngineVersion' --output text
+terraform plan -out=.local/db.tfplan
 ```
 
-Дочекайтеся Ready на обох вузлах. IRSA прив’язує роль публікації до `jenkins:builder`. Політика ECR дає їй доступ до одного репозиторію. Для EBS CSI виділена власна роль.
+Щоб зафіксувати версію, скопіюйте повний рядок версії у `engine_version` в лапках і повторіть планування. Зміна класу може перервати підключення. **Перемикання use_aurora або engine може знищити поточну БД.** Terraform не переносить дані між рушіями. Для цінних даних спершу створіть резервну копію, розгорніть окрему цільову БД з іншим ім’ям і перевірте міграцію.
 
-### 3. Jenkins та Argo CD
-
-Окремий стан платформи дозволяє встановити Helm-релізи після готовності API та видалити їх до знищення кластера. За іншої назви GitOps-репозиторію задайте `TF_VAR_gitops_url` як HTTPS URL із закінченням .git.
+### 3. Застосуйте перевірений план
 
 ```bash
-export TF_VAR_builder_role=$(terraform output -raw builder_role)
-export TF_VAR_repository_url=$(terraform output -raw repository_url)
-terraform -chdir=platform init -backend-config=../.local/state.tfbackend -backend-config=key=platform/terraform.tfstate
-terraform -chdir=platform apply
-helm list -A
-kubectl -n jenkins get pvc,pods
-kubectl -n argocd get applications
+terraform apply .local/db.tfplan
+terraform output endpoint
+terraform output port
+terraform state list
 ```
 
-Адреси сервісів є в outputs. Початкові паролі читайте безпосередньо з Kubernetes у приватному терміналі, не публікуйте їх у звіті. В окремих терміналах повторіть `export KUBECONFIG="$PWD/.local/kubeconfig"` і запустіть по одному port-forward.
+Для доступу з нової VPC створіть клієнта з окремою групою безпеки у цій мережі, задайте її ID у `client_security_group_id` та повторіть планування й застосування.
+
+### 4. Приберіть ресурси
+
+За потреби заздалегідь встановіть `final_snapshot_identifier` та вимкніть `deletion_protection` через окремий `terraform apply`. Збережіть той самий файл змінних до завершення очищення.
 
 ```bash
-kubectl -n jenkins get secret jenkins -o jsonpath='{.data.jenkins-admin-password}' | base64 -d; echo
-kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d; echo
-kubectl -n jenkins port-forward svc/jenkins 8080:8080
-kubectl -n argocd port-forward svc/argocd-server 8443:443
+terraform plan -destroy
+terraform destroy
+terraform state list
 ```
 
-## Перевірка Jenkins job
+Після успішного видалення список має бути порожнім. Перевірте в AWS залишкові знімки й секрети. Кореневий destroy залишає сховище стану. Для повного очищення спершу збережіть потрібні копії, переконайтеся, що бакет не використовують інші проєкти, та очистьте всі версії об’єктів і маркери видалення у виділеному бакеті. Лише потім виконайте `terraform -chdir=bootstrap destroy`. Для повторного запуску відновіть сховище за кроком 1.
 
-1. На http://localhost:8080 увійдіть як admin. Додайте Credentials → Username with password, ID `gitops-write`, логін GitHub і токен замість пароля. Використовуйте лише довірені гілки.
-2. New Item → Pipeline → Pipeline script from SCM → Git. URL `https://github.com/Vademandr/neoversity-devops.git`, гілка `*/lesson-8-9`, Script Path `Jenkinsfile`. Для приватного джерела додайте окремі облікові дані читання.
-3. Один раз натисніть Build Now, щоб Jenkins зареєстрував pollSCM. У Console Output перевірте Checkout, Build and publish та Update GitOps. Надалі зміни у вихідній гілці запускають збірку автоматично.
-4. Звірте тег у ECR з останнім комітом GitOps. Якщо push відхилено через паралельну зміну main, запустіть нову збірку. Конвеєр не перезаписує історію примусово.
+## Результат перевірки в AWS
 
-```bash
-aws ecr list-images --repository-name lesson-8-9-ecr
-kubectl -n argocd get application django -o wide
-kubectl -n django rollout status deployment/django
-kubectl -n django get deployment django -o jsonpath='{.spec.template.spec.containers[0].image}'; echo
-kubectl -n django port-forward svc/django 8000:80
-```
+20 грудня 2026 року в регіоні `us-west-2` успішно створено RDS PostgreSQL 18.3 (`db.t4g.micro`) з `backup_retention_period = 1`. AWS повернув статус `available`, група параметрів була синхронізована, шифрування увімкнено, публічний доступ вимкнено та керований секрет був активним.
 
-## Перевірка Argo CD
+Для обох варіантів Aurora плани Terraform сформувалися успішно. AWS Free Plan відхилив створення Aurora MySQL та звичайного кластера Aurora PostgreSQL. На цьому тарифі дозволено лише Aurora PostgreSQL з [Express Configuration](https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/aurora-free-tier.html), яку встановлений AWS Provider 6.75.0 не підтримує. Фактичне створення Aurora залежить від тарифу AWS. Локальні тести з імітацією провайдера перевіряють умовне створення кластера та writer.
 
-На https://localhost:8443 увійдіть як admin із початковим паролем Argo CD. У Applications → django перевірте ревізію main, стани Synced і Healthy та два готові Pod. У другому терміналі виконайте `curl -fsS http://localhost:8000/`. Поле version має збігтися з тегом образу. Для звіту збережіть знімки успішної job, тега ECR та дерева ресурсів без секретів. HPA вимкнений за замовчуванням, для нього потрібен Metrics Server.
-
-## Локальні тести
-
-Після ініціалізації трьох каталогів виконайте `bash tests/check.sh`. Для перевірки без AWS у свіжій копії виконайте перед тестом `for d in bootstrap . platform; do terraform -chdir="$d" init -backend=false; done`. Тест підміняє Git та перевіряє рендеринг Helm до і після запису тега. Образ можна зібрати командою `docker build -t lesson-8-9:check app`.
-
-## Видалення ресурсів
-
-Зупиніть job і дочекайтеся завершення збірок. Перевірте контекст і акаунт. Збережіть потрібні образи та дані Jenkins. Видалення Application має завершитися до видалення контролера Argo CD.
-
-```bash
-kubectl config current-context
-aws sts get-caller-identity
-terraform -chdir=platform destroy -target=module.argo_cd.helm_release.apps
-terraform -chdir=platform destroy
-kubectl get pv
-aws ecr list-images --repository-name lesson-8-9-ecr
-```
-
-Дочекайтеся видалення тому Jenkins. Після перевірки видаліть усі образи саме з `lesson-8-9-ecr` через консоль ECR, бо для непорожнього репозиторію діє захист. Виконайте `terraform destroy` у корені. Перевірте відсутність вузлів, NAT Gateway, EBS та EIP проєкту.
-
-Лише після успішного видалення обох стеків збережіть потрібні копії стану, перевірте ім’я через `terraform -chdir=bootstrap output -raw bucket_name` та очистьте цей бакет разом із версіями й маркерами видалення в консолі S3. Виконайте `terraform -chdir=bootstrap destroy`. Наступного разу почніть із bootstrap.
+Після перевірки видалено RDS, усі мережеві ресурси та групи параметрів, версії файлу стану, S3-бакет і таблицю DynamoDB. Відсутність БД, VPC, знімків і секрету підтверджено через AWS API.

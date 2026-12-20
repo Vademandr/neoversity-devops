@@ -11,5 +11,5 @@ output "private_subnet_ids" {
 }
 
 output "nat_gateway_id" {
-  value = aws_nat_gateway.this.id
+  value = one(aws_nat_gateway.this[*].id)
 }

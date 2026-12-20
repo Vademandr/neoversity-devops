@@ -18,7 +18,7 @@ variable "nat_gateway_az" {
   type = string
 
   validation {
-    condition     = contains(keys(var.subnets), var.nat_gateway_az)
+    condition     = var.nat_gateway_az == null || contains(keys(var.subnets), var.nat_gateway_az)
     error_message = "The NAT gateway needs a public subnet in the selected zone."
   }
 }

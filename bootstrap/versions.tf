@@ -14,7 +14,7 @@ provider "aws" {
 
   default_tags {
     tags = {
-      Project   = "neoversity-lesson-8-9"
+      Project   = "neoversity-lesson-db-module"
       ManagedBy = "Terraform"
     }
   }

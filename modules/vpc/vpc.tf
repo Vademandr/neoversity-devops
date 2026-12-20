@@ -31,12 +31,14 @@ resource "aws_internet_gateway" "this" {
 }
 
 resource "aws_eip" "nat" {
+  count  = var.nat_gateway_az == null ? 0 : 1
   domain = "vpc"
   tags   = { Name = "${var.name}-nat-eip" }
 }
 
 resource "aws_nat_gateway" "this" {
-  allocation_id     = aws_eip.nat.id
+  count             = var.nat_gateway_az == null ? 0 : 1
+  allocation_id     = aws_eip.nat[0].id
   subnet_id         = aws_subnet.public[var.nat_gateway_az].id
   connectivity_type = "public"
   tags              = { Name = "${var.name}-nat" }

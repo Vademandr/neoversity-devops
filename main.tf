@@ -1,59 +1,29 @@
 module "vpc" {
   source = "./modules/vpc"
 
-  name       = "lesson-8-9-vpc"
+  name       = "lesson-db-module-vpc"
   cidr_block = "10.0.0.0/16"
   subnets = {
     us-west-2a = { public = "10.0.1.0/24", private = "10.0.4.0/24" }
     us-west-2b = { public = "10.0.2.0/24", private = "10.0.5.0/24" }
     us-west-2c = { public = "10.0.3.0/24", private = "10.0.6.0/24" }
   }
-  nat_gateway_az = "us-west-2a"
+  nat_gateway_az = null
 }
 
-module "ecr" {
-  source = "./modules/ecr"
+module "rds" {
+  source = "./modules/rds"
 
-  name          = "lesson-8-9-ecr"
-  principal_arn = module.eks.builder_role
-}
-
-variable "cluster_admin_arn" {
-  type     = string
-  nullable = false
-  validation {
-    condition     = can(regex("^arn:aws:iam::[0-9]{12}:(user|role)/[A-Za-z0-9+=,.@_/-]+$", var.cluster_admin_arn))
-    error_message = "Use an explicit IAM user or role, never root or a session."
-  }
-}
-variable "public_api_cidrs" {
-  type    = list(string)
-  default = []
-  validation {
-    condition     = alltrue([for c in var.public_api_cidrs : can(cidrnetmask(c)) && endswith(c, "/32")])
-    error_message = "Only individual IPv4 addresses with /32 are allowed."
-  }
-}
-variable "nodes" {
-  type    = object({ instance_type = string, min = number, desired = number, max = number })
-  default = { instance_type = "m7i-flex.large", min = 2, desired = 2, max = 2 }
-  validation {
-    condition     = var.nodes.min >= 1 && var.nodes.min <= var.nodes.desired && var.nodes.desired <= var.nodes.max
-    error_message = "Require 1 <= min <= desired <= max."
-  }
-}
-variable "kubernetes_version" {
-  type    = string
-  default = "1.36"
-}
-
-module "eks" {
-  source             = "./modules/eks"
-  name               = "lesson-8-9"
-  private_subnets    = module.vpc.private_subnet_ids
-  admin              = var.cluster_admin_arn
-  public_cidrs       = var.public_api_cidrs
-  nodes              = var.nodes
-  kubernetes_version = var.kubernetes_version
-  depends_on         = [module.vpc]
+  name                      = "lesson-db-module"
+  vpc_id                    = module.vpc.vpc_id
+  subnet_ids                = module.vpc.private_subnet_ids
+  use_aurora                = var.use_aurora
+  engine                    = var.engine
+  engine_version            = var.engine_version
+  instance_class            = var.instance_class
+  multi_az                  = var.multi_az
+  client_security_group_id  = var.client_security_group_id
+  backup_retention_period   = var.backup_retention_period
+  deletion_protection       = var.deletion_protection
+  final_snapshot_identifier = var.final_snapshot_identifier
 }

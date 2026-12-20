@@ -121,7 +121,7 @@
       "Resource": "arn:aws:iam::<ACCOUNT_ID>:role/lesson-7-worker",
       "Condition": {
         "StringEquals": {
-          "iam:PassedToService": "ec2.amazonaws.com"
+          "iam:PassedToService": "eks.amazonaws.com"
         }
       }
     },
@@ -158,6 +158,13 @@
         "sts:AssumeRole"
       ],
       "Resource": "arn:aws:iam::<ACCOUNT_ID>:role/lesson-7-kube-admin"
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "iam:GetRole"
+      ],
+      "Resource": "arn:aws:iam::<ACCOUNT_ID>:role/aws-service-role/eks-nodegroup.amazonaws.com/AWSServiceRoleForAmazonEKSNodegroup"
     }
   ]
 }

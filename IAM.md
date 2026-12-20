@@ -122,6 +122,6 @@ python3 tests/policies.py "$refs"
 
 ## Рішення власника перед витратами
 
-Перевірити в Billing тип і строк [Free Plan](https://aws.amazon.com/free/), доступ до EKS, NAT, NLB і EC2, залишок, строк та покриття кредитів, квоту vCPU, EIP і доступність t3.medium у потрібних зонах. Зупинитися, якщо потрібна зміна плану. Узгодити бюджет і час видалення. Сповіщення бюджету не зупиняють ресурси.
+Перевірити в Billing тип і строк [Free Plan](https://aws.amazon.com/free/), доступ до EKS, NAT, NLB і EC2, залишок, строк та покриття кредитів, квоту vCPU, EIP і доступність m7i-flex.large у потрібних зонах. Зупинитися, якщо потрібна зміна плану. Узгодити бюджет і час видалення. Сповіщення бюджету не зупиняють ресурси.
 
 Орієнтир у USD за годину за прикладами AWS, без кредитів і податків, не оферта для Oregon. [EKS standard](https://aws.amazon.com/eks/pricing/) 0,10 + [два T3](https://aws.amazon.com/ec2/instance-types/t3/) ≈ 2 × 0,042 + [один NAT і чотири публічні IPv4](https://aws.amazon.com/vpc/pricing/) ≈ 0,045 + 4 × 0,005 + [NLB](https://aws.amazon.com/elasticloadbalancing/pricing/) ≈ 0,0225 дають близько **0,27 USD/год або 6,52 USD/добу** до змінних витрат. Припущено по одній адресі NLB на три зони й одну EIP NAT. Додатково EBS, NLCU, обробка NAT, міжзонний трафік, вихідні дані, CPU credits, ECR, S3 та DynamoDB. Перед запуском перерахувати для us-west-2 у [AWS Calculator](https://calculator.aws/).

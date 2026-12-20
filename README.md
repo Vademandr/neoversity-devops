@@ -1,8 +1,8 @@
 # ДЗ 7. Django на Amazon EKS
 
-**Статус — часткове розгортання.** Перший запуск зупинився через iam:PassRole, другий після виправлення цього дозволу та додавання iam:GetRole для SLR досяг створення managed node group. AWS залишав її в CREATING понад 30 хвилин, без EC2 та повідомлень про помилки health. Заради резерву часу на прибирання очікування припинено. Helm, HTTP та HPA у живому кластері не перевірені. [Фактичні результати](EVIDENCE.md).
+**Статус — застосунок працював в EKS.** Після заміни t3.medium на m7i-flex.large створено два Ready вузли. Helm встановив Django, PostgreSQL, ConfigMap, Secret та Job міграцій. Перевірено HTTP 200 і SELECT 1 через port-forward, HPA збільшив кількість реплік із 2 до 4 при CPU 154%. AWS відхилив створення NLB з OperationNotPermitted для цього акаунта. [Фактичні результати](EVIDENCE.md).
 
-Нижче наведено інструкції для повторного запуску. Перед повторним запуском перевірити SLR, доступність managed node groups у Free Plan та причину тривалого CREATING. Не повторювати запуск без усунення причини, окремого погодження бюджету, доступу та видалення. Після очищення потрібно повторно створити backend, інфраструктуру та образ. Не використовувати плани попереднього запуску.
+Нижче наведено інструкції для повторного запуску. Перед повторним запуском перевірити FreeTierEligible для типу вузла, доступність NLB для акаунта, SLR, квоти та бюджет. Не повторювати запуск без усунення причини, окремого погодження бюджету, доступу та видалення. Після очищення потрібно повторно створити backend, інфраструктуру та образ. Не використовувати плани попереднього запуску.
 
 ## Структура та локальна перевірка
 
@@ -40,6 +40,7 @@ export TF_VAR_ecr_principal_arn TF_VAR_cluster_admin_arn TF_VAR_state_bucket_nam
 read -rp 'WSL public egress IPv4/32: ' CLIENT
 export TF_VAR_public_api_cidrs
 TF_VAR_public_api_cidrs=$(python3 -c 'import ipaddress,json,sys; n=ipaddress.IPv4Network(sys.argv[1]); assert n.prefixlen==32 and n.is_global; print(json.dumps([str(n)]))' "$CLIENT")
+python3 scripts/check_free_tier.py
 terraform init
 terraform plan -target=module.s3_backend
 terraform apply -target=module.s3_backend
@@ -53,7 +54,7 @@ terraform apply
 
 Продовжувати лише за стандартної підтримки версії та після перевірки кожного плану. Target потрібен один раз для створення сховища з локальним станом. Підтвердити перенесення до S3, перевірити `terraform state list` локально без публікації. DynamoDB lock table потрібна за умовою ДЗ, [dynamodb_table застаріває](https://developer.hashicorp.com/terraform/language/backend/s3). Не видаляти копії стану, доки не звірено міграцію. Захищати локальні резервні копії.
 
-Поза VPC звичайна WSL не має маршруту до приватного endpoint. У прикладі вище обов’язково ввести перевірену зовнішню адресу виходу WSL після VPN/NAT з /32. Приватний endpoint залишається увімкненим. За зміни адреси переглянути план і погодити новий /32. Без змінної API приватний. Потрібен маршрут і DNS до VPC. Якщо їх немає, **до повного плану** погодити та задати TF_VAR_public_api_cidrs як JSON-масив із власним зовнішнім IPv4/32. Не відкривати API всім. Параметр nodes задає instance_type (x86_64), min, desired, max. Два t3.medium дають сумарно 4 vCPU і 8 GiB до резервів. Для звичайного IPv4 CNI без prefix delegation орієнтир 3 × (6 − 1) + 2 = 17 pod на вузол. Фактичні allocatable, IP, DaemonSet та розподіл перевірити на вузлах. Шість Django потребують 1,5 CPU і 1536 MiB за requests, БД ще 250m і 512 MiB. Залишити запас на системні pod, Job і rolling update. HPA не додає вузлів.
+Поза VPC звичайна WSL не має маршруту до приватного endpoint. У прикладі вище обов’язково ввести перевірену зовнішню адресу виходу WSL після VPN/NAT з /32. Приватний endpoint залишається увімкненим. За зміни адреси переглянути план і погодити новий /32. Без змінної API приватний. Потрібен маршрут і DNS до VPC. Якщо їх немає, **до повного плану** погодити та задати TF_VAR_public_api_cidrs як JSON-масив із власним зовнішнім IPv4/32. Не відкривати API всім. Параметр nodes задає instance_type (x86_64), min, desired, max. Два m7i-flex.large дають сумарно 4 vCPU і 16 GiB до резервів.  Фактичні allocatable, IP, DaemonSet та розподіл перевірити на вузлах. Шість Django потребують 1,5 CPU і 1536 MiB за requests, БД ще 250m і 512 MiB. Залишити запас на системні pod, Job і rolling update. HPA не додає вузлів.
 
 Після створення дочекатися ACTIVE для кластера, add-on та групи вузлів. Керований CNI має власну роль до старту вузлів. Access entry створюється через API EKS, після нього прив’язується політика. Врахувати eventual consistency IAM. Звірити issuer, aud та sub за IAM.md.
 

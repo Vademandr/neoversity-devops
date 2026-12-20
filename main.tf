@@ -49,7 +49,7 @@ variable "public_api_cidrs" {
 }
 variable "nodes" {
   type    = object({ instance_type = string, min = number, desired = number, max = number })
-  default = { instance_type = "t3.medium", min = 2, desired = 2, max = 2 }
+  default = { instance_type = "m7i-flex.large", min = 2, desired = 2, max = 2 }
   validation {
     condition     = var.nodes.min >= 1 && var.nodes.min <= var.nodes.desired && var.nodes.desired <= var.nodes.max
     error_message = "Require 1 <= min <= desired <= max."

@@ -1,0 +1,11 @@
+*
+!Dockerfile
+!app/
+!app/requirements.txt
+!app/manage.py
+!app/docker_project/
+!app/docker_project/*.py
+app/docker_project/**/.*
+**/__pycache__
+!app/docker_project/migrations/
+!app/docker_project/migrations/*.py

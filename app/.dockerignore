@@ -1,8 +1,0 @@
-*
-!Dockerfile
-!requirements.txt
-!manage.py
-!docker_project/
-!docker_project/*.py
-docker_project/**/.*
-**/__pycache__

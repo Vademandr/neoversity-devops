@@ -1,7 +1,0 @@
-repositories:
-  django: https://github.com/Vademandr/neoversity-gitops.git
-applications:
-  django:
-    repository: django
-    path: charts/django-app
-    namespace: django

@@ -1,0 +1,11 @@
+image:
+  repository: ""
+  tag: ""
+allowedHosts: localhost,127.0.0.1
+replicas: 2
+autoscaling:
+  enabled: true
+  maxReplicas: 4
+  targetCPU: 70
+  scaleDownWindow: 60
+databaseSecret: django-db

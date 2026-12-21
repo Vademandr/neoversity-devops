@@ -1,0 +1,41 @@
+# The EKS control plane does not expose these internal endpoints to the cluster.
+kubeControllerManager:
+  enabled: false
+kubeEtcd:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeProxy:
+  enabled: false
+
+grafana:
+  fullnameOverride: grafana
+  service:
+    type: ClusterIP
+    port: 80
+  sidecar:
+    dashboards:
+      searchNamespace: monitoring
+  resources:
+    requests: {cpu: 100m, memory: 192Mi}
+    limits: {memory: 512Mi}
+
+prometheus:
+  prometheusSpec:
+    retention: 6h
+    retentionSize: 1GB
+    scrapeInterval: 30s
+    resources:
+      requests: {cpu: 200m, memory: 512Mi}
+      limits: {memory: 1536Mi}
+  additionalServiceMonitors:
+    django:
+      namespaceSelector:
+        matchNames: [django]
+      selector:
+        matchLabels: {app: django}
+      endpoints:
+        - port: http
+          path: /metrics
+          interval: 15s
+          scrapeTimeout: 5s

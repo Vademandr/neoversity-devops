@@ -1,0 +1,28 @@
+{{- if and .Values.image.tag .Values.autoscaling.enabled }}
+{{- if or (lt (int .Values.replicas) 1) (lt (int .Values.autoscaling.maxReplicas) (int .Values.replicas)) }}
+{{- fail "Require 1 <= replicas <= autoscaling.maxReplicas" }}
+{{- end }}
+{{- if lt (int .Values.autoscaling.targetCPU) 1 }}
+{{- fail "autoscaling.targetCPU must be positive" }}
+{{- end }}
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: {{ .Release.Name }}
+spec:
+  scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: {{ .Release.Name }}}
+  minReplicas: {{ .Values.replicas }}
+  maxReplicas: {{ .Values.autoscaling.maxReplicas }}
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 0
+    scaleDown:
+      stabilizationWindowSeconds: {{ .Values.autoscaling.scaleDownWindow }}
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: {{ .Values.autoscaling.targetCPU }}
+{{- end }}

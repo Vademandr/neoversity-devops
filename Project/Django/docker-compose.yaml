@@ -1,0 +1,32 @@
+name: neoversity-final
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: django
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set a local administrator password}
+      DB_PASSWORD: ${DB_PASSWORD:?Set a local application password}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./init.sql:/docker-entrypoint-initdb.d/10-app.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "django"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+  django:
+    image: neoversity-final-django:local
+    build: .
+    ports:
+      - "127.0.0.1:${DJANGO_PORT:-8000}:8000"
+    environment:
+      APP_VERSION: local
+      DB_HOST: db
+      DB_PASSWORD: ${DB_PASSWORD:?Set a local application password}
+      DB_SSLMODE: disable
+    depends_on:
+      db:
+        condition: service_healthy
+    command: ["sh", "-ec", "python manage.py migrate --noinput && exec gunicorn --bind 0.0.0.0:8000 docker_project.wsgi:application"]
+volumes:
+  pgdata:

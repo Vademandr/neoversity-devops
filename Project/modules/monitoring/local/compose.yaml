@@ -1,0 +1,23 @@
+# Merge with Django/docker-compose.yaml. Paths are relative to its directory.
+services:
+  django:
+    environment:
+      DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1,django
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    volumes:
+      - ../modules/monitoring/local/prometheus.yaml:/etc/prometheus/prometheus.yml:ro
+  grafana:
+    image: grafana/grafana:13.4.0
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-3000}:3000"
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:?Set a local Grafana password}
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+    volumes:
+      - ../modules/monitoring/local/datasource.yaml:/etc/grafana/provisioning/datasources/prometheus.yaml:ro
+      - ../modules/monitoring/local/provider.yaml:/etc/grafana/provisioning/dashboards/django.yaml:ro
+      - ../modules/monitoring/django.json:/var/lib/grafana/dashboards/django.json:ro

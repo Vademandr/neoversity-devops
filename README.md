@@ -1,8 +1,42 @@
-# Фінальний проєкт DevOps
+# Фінальний проєкт DevOps · Django в Amazon EKS
 
-Код розташовано в [Project](Project/). Локальна конфігурація поєднує Django та PostgreSQL. Ресурси AWS не створювалися.
+**Вадим Андрющенко** · Neoversity · [Гілка final-project](https://github.com/Vademandr/neoversity-devops/tree/final-project)
 
-Див. [результати локального аудиту та кошторис](Project/AUDIT.md), [порядок запуску й видалення](Project/RUNBOOK.md) і [результати тестів](Project/EVIDENCE.md).
+Застосунок Django зберігає лічильник у PostgreSQL на Amazon RDS. Jenkins тестує код, збирає образ і публікує його в Amazon ECR. Argo CD розгортає версію з GitOps-репозиторію в Kubernetes. Інфраструктуру та платформу описано в [Terraform](Project/).
+
+**[Звіт про запуск в AWS](Project/AWS-INFRA.md)** · [Чарт, опублікований Jenkins](https://github.com/Vademandr/neoversity-gitops/tree/f8e701f/final-project/charts/django-app) · [Запуск і видалення](Project/RUNBOOK.md) · [Локальні тести](Project/EVIDENCE.md) · [Попередня оцінка витрат](Project/AUDIT.md)
+
+## Результати розгортання
+
+| Компонент | Підтверджений результат |
+|---|---|
+| Інфраструктура | 45 ресурсів основної конфігурації в `us-west-2`, два вузли EKS 1.36 у стані Ready |
+| Захист | Приватна RDS із шифруванням, доступ до PostgreSQL через Security Group, ролі IAM для сервісних облікових записів через IRSA |
+| CI/CD | Jenkins `final-django #1` пройшов 4 тести й опублікував образ `f428de87ecb2-1`. Argo CD підтвердив `Synced` і `Healthy` |
+| База даних | Запит `GET /ready/` успішно прочитав лічильник з PostgreSQL 18.3 під роллю `django_app` |
+| Моніторинг | Усі 6 панелей Grafana отримали дані з Prometheus |
+| Автомасштабування | За 90 секунд виконано **89 249 запитів без помилок**. Кількість готових реплік змінилася **2 → 4 → 2** |
+
+Навантаження подавали на `GET /`, що повертає версію без запиту до БД. Зв’язок із PostgreSQL перевіряли окремо. Сервіси доступні через `kubectl port-forward` у межах активного кластера.
+
+## Архітектура
+
+```mermaid
+flowchart LR
+  Source[GitHub final-project] --> Jenkins
+  Jenkins -->|Kaniko| ECR
+  Jenkins -->|Чарт і тег| GitOps[GitHub GitOps]
+  GitOps --> Argo[Argo CD]
+  subgraph EKS[Amazon EKS]
+    Jenkins
+    Argo -->|Helm| Django
+    Metrics[Metrics Server] --> HPA
+    HPA -->|2–4 репліки| Django
+    Django -->|/metrics| Prometheus --> Grafana
+  end
+  ECR -->|Образ| Django
+  Django -->|TLS 5432| RDS[(RDS PostgreSQL)]
+```
 
 ## Структура
 
@@ -29,7 +63,7 @@ bash tests/check.sh
 
 Тести Terraform використовують `mock_provider "aws"` і лише будують тестові плани. Сценарій GitOps використовує тимчасовий локальний індекс Git та імітує коміт і відправлення змін. Docker Compose перевіряє конфігурацію без запуску контейнерів.
 
-## Параметри майбутнього розгортання
+## Параметри повторного розгортання
 
 - Регіон AWS — `us-west-2`. Префікс ресурсів — `neoversity-final-project`.
 - Для bootstrap задайте `state_bucket_name` з префіксом `neoversity-final-project-` і унікальним суфіксом із 12–32 малих латинських літер або цифр. Збережіть локальний стан bootstrap окремо від Git.
@@ -102,7 +136,7 @@ docker run --rm --network none -v "$PWD/Project:/workspace/Project:ro" \
 
 Ці кроки знадобляться після публікації гілки, підготовки БД та розгортання платформи. Перед запуском перевірте цільовий обліковий запис і контекст Kubernetes. Збірка публікує образ в ECR та зміни в GitHub.
 
-- Використайте [конфігурацію завдання Jenkins](Project/ci/jenkins-job.xml) для імпорту через Jenkins CLI командою `create-job django-final < Project/ci/jenkins-job.xml`. Або створіть Pipeline з Git SCM вручну, вказавши гілку `*/final-project` та Script Path `Project/Django/Jenkinsfile`.
+- Використайте [конфігурацію завдання Jenkins](Project/ci/jenkins-job.xml) для імпорту через Jenkins CLI командою `create-job final-django < Project/ci/jenkins-job.xml`. Або створіть Pipeline з Git SCM вручну, вказавши гілку `*/final-project` та Script Path `Project/Django/Jenkinsfile`.
 - Конфігурація передбачає читання обох репозиторіїв без автентифікації. Для запису додайте в Jenkins облікові дані типу Username with password з ID `gitops-write`. Токен повинен мати право запису вмісту лише в цільовий GitOps-репозиторій. Не додавайте його до Git або Terraform.
 - Запустіть Build Now один раз для реєстрації опитування SCM кожні п’ять хвилин. Перевірте результат SUCCESS, тег в ECR, ревізію GitOps, стани Synced та Healthy і відповідність поля `version` на маршруті `/` тегу збірки.
 
@@ -202,4 +236,4 @@ python3 tests/hpa-load.py --context neoversity-final-project
 kubectl --context neoversity-final-project -n django describe hpa django
 ```
 
-Зафіксуйте початкове значення, події `SuccessfulRescale` і кінцеву кількість готових реплік. Для звіту додайте графіки CPU та пам’яті з Neoversity Django. На початку роботи `<unknown>` може означати, що перше вимірювання ще не надійшло.
+Динаміку CPU та кількість готових реплік під час тесту наведено у [звіті AWS](Project/AWS-INFRA.md). На початку роботи `<unknown>` може означати, що перше вимірювання ще не надійшло.
